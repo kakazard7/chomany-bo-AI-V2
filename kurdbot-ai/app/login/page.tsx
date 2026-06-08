@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import Link from "next/link";
+import { animate, stagger, utils } from "animejs";
 import { Logo } from "@/app/components/Logo";
 import { useTheme } from "@/components/ThemeProvider";
+import ThemeToggle from "@/components/ThemeToggle";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -13,8 +15,64 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const { theme, setTheme } = useTheme();
+  const { theme } = useTheme();
   const isDark = theme === "dark";
+
+  const orb1Ref = useRef<HTMLDivElement>(null);
+  const orb2Ref = useRef<HTMLDivElement>(null);
+  const orb3Ref = useRef<HTMLDivElement>(null);
+  const orb4Ref = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLFormElement>(null);
+
+  // Animated background — each orb drifts to a fresh random spot forever.
+  useEffect(() => {
+    const orbs = [orb1Ref.current, orb2Ref.current, orb3Ref.current, orb4Ref.current];
+
+    const drifts = orbs.map((orb, i) => {
+      if (!orb) return null;
+      return animate(orb, {
+        // Animatable properties — re-rolled on every loop in onLoop below
+        translateX: () => utils.random(-70, 70),
+        translateY: () => utils.random(-55, 55),
+        scale: () => utils.random(96, 112) / 100,
+        // Tween parameters
+        duration: () => utils.random(9000, 16000),
+        delay: stagger(400, { start: i * 250 }),
+        ease: "inOutSine",
+        // Playback settings
+        loop: true,
+        alternate: true,
+        autoplay: true,
+        // Animation callbacks — pick a brand new random target each cycle
+        // so the drift never repeats the same path.
+        onLoop: (self) => self.refresh(),
+      });
+    });
+
+    return () => drifts.forEach((d) => d?.pause());
+  }, []);
+
+  // Entrance animation — headline and glass card glide/fade into place.
+  useEffect(() => {
+    const targets = [headerRef.current, cardRef.current].filter(
+      (el): el is HTMLDivElement | HTMLFormElement => el !== null
+    );
+    if (targets.length === 0) return;
+
+    animate(targets, {
+      // Animatable properties
+      opacity: [0, 1],
+      translateY: [28, 0],
+      scale: [0.96, 1],
+      // Tween parameters
+      duration: 700,
+      delay: stagger(120),
+      ease: "outExpo",
+      // Playback settings
+      autoplay: true,
+    });
+  }, []);
 
   const th = {
     bg: isDark ? "#060612" : "#f7f4ff",
@@ -49,9 +107,6 @@ export default function LoginPage() {
     errorText: isDark ? "#fca5a5" : "#dc2626",
     footerText: isDark ? "rgba(255,255,255,0.28)" : "rgba(0,0,0,0.4)",
     linkColor: isDark ? "#a78bfa" : "#7c3aed",
-    toggleBg: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
-    toggleBorder: isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)",
-    toggleColor: isDark ? "rgba(255,255,255,0.7)" : "rgba(0,0,0,0.6)",
   };
 
   async function handleSubmit(e: React.FormEvent) {
@@ -68,9 +123,43 @@ export default function LoginPage() {
     if (result?.error) {
       setError("Invalid email or password");
       setLoading(false);
+
+      // Shake the card to signal a failed login attempt
+      if (cardRef.current) {
+        animate(cardRef.current, {
+          // Animatable properties — keyframe list of x offsets
+          translateX: [0, -10, 10, -8, 8, -4, 4, 0],
+          // Tween parameters
+          duration: 550,
+          ease: "inOutSine",
+          // Playback settings
+          autoplay: true,
+        });
+      }
     } else {
-      router.push("/");
-      router.refresh();
+      // Play a quick "success" exit animation, then hand off to the router
+      // once it actually finishes — the navigation lives in the callback.
+      if (cardRef.current) {
+        animate(cardRef.current, {
+          // Animatable properties
+          scale: [1, 1.03, 1],
+          opacity: [1, 0],
+          translateY: [0, -16],
+          // Tween parameters
+          duration: 450,
+          ease: "inOutQuad",
+          // Playback settings
+          autoplay: true,
+          // Animation callbacks
+          onComplete: () => {
+            router.push("/");
+            router.refresh();
+          },
+        });
+      } else {
+        router.push("/");
+        router.refresh();
+      }
     }
   }
 
@@ -80,65 +169,46 @@ export default function LoginPage() {
       style={{ background: th.bg }}
     >
       {/* Theme toggle */}
-      <button
-        onClick={() => setTheme(isDark ? "light" : "dark")}
-        className="absolute top-4 right-4 z-20 w-9 h-9 rounded-xl flex items-center justify-center transition-all duration-200 hover:scale-110"
-        style={{
-          background: th.toggleBg,
-          border: `1px solid ${th.toggleBorder}`,
-          color: th.toggleColor,
-        }}
-        title="Toggle theme"
-      >
-        {isDark ? (
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2.25a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0V3a.75.75 0 01.75-.75zM7.5 12a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM18.894 6.166a.75.75 0 00-1.06-1.06l-1.591 1.59a.75.75 0 101.06 1.061l1.591-1.59zM21.75 12a.75.75 0 01-.75.75h-2.25a.75.75 0 010-1.5H21a.75.75 0 01.75.75zM17.834 18.894a.75.75 0 001.06-1.06l-1.59-1.591a.75.75 0 10-1.061 1.06l1.59 1.591zM12 18a.75.75 0 01.75.75V21a.75.75 0 01-1.5 0v-2.25A.75.75 0 0112 18zM7.166 17.834a.75.75 0 00-1.06 1.06l1.59 1.591a.75.75 0 101.061-1.06l-1.59-1.591zM6 12a.75.75 0 01-.75.75H3a.75.75 0 010-1.5h2.25A.75.75 0 016 12zM6.166 6.106a.75.75 0 001.06 1.06l1.59-1.59a.75.75 0 00-1.06-1.061L6.166 6.106z" />
-          </svg>
-        ) : (
-          <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
-            <path fillRule="evenodd" d="M9.528 1.718a.75.75 0 01.162.819A8.97 8.97 0 009 6a9 9 0 009 9 8.97 8.97 0 003.463-.69.75.75 0 01.981.98 10.503 10.503 0 01-9.694 6.46c-5.799 0-10.5-4.701-10.5-10.5 0-4.368 2.667-8.112 6.46-9.694a.75.75 0 01.818.162z" clipRule="evenodd" />
-          </svg>
-        )}
-      </button>
+      <ThemeToggle className="absolute top-4 right-4 z-20" />
 
-      {/* Orb — violet, top-left */}
+      {/* Orb — violet, top-left (driven by anime.js, see useEffect above) */}
       <div
-        className="absolute pointer-events-none rounded-full transition-all duration-300"
+        ref={orb1Ref}
+        className="absolute pointer-events-none rounded-full transition-colors duration-300"
         style={{
           width: 700, height: 700, top: -200, left: -200,
           background: `radial-gradient(circle, ${th.orb1} 0%, transparent 65%)`,
           filter: "blur(40px)",
-          animation: "float 8s ease-in-out infinite",
         }}
       />
       {/* Orb — cyan, bottom-right */}
       <div
-        className="absolute pointer-events-none rounded-full"
+        ref={orb2Ref}
+        className="absolute pointer-events-none rounded-full transition-colors duration-300"
         style={{
           width: 600, height: 600, bottom: -150, right: -150,
           background: `radial-gradient(circle, ${th.orb2} 0%, transparent 65%)`,
           filter: "blur(40px)",
-          animation: "float 10s ease-in-out infinite reverse",
         }}
       />
       {/* Orb — indigo, top-right */}
       <div
-        className="absolute pointer-events-none rounded-full"
+        ref={orb3Ref}
+        className="absolute pointer-events-none rounded-full transition-colors duration-300"
         style={{
           width: 350, height: 350, top: "10%", right: "8%",
           background: `radial-gradient(circle, ${th.orb3} 0%, transparent 65%)`,
           filter: "blur(30px)",
-          animation: "float 12s ease-in-out -4s infinite",
         }}
       />
       {/* Orb — pink, bottom-left */}
       <div
-        className="absolute pointer-events-none rounded-full"
+        ref={orb4Ref}
+        className="absolute pointer-events-none rounded-full transition-colors duration-300"
         style={{
           width: 280, height: 280, bottom: "15%", left: "8%",
           background: `radial-gradient(circle, ${th.orb4} 0%, transparent 65%)`,
           filter: "blur(25px)",
-          animation: "float 9s ease-in-out -2s infinite",
         }}
       />
 
@@ -153,7 +223,7 @@ export default function LoginPage() {
 
       <div className="w-full max-w-sm relative z-10">
         {/* Logo + headline */}
-        <div className="text-center mb-8">
+        <div ref={headerRef} className="text-center mb-8" style={{ opacity: 0 }}>
           <div className="flex justify-center mb-5">
             <Logo size={68} />
           </div>
@@ -167,6 +237,7 @@ export default function LoginPage() {
 
         {/* Glass card */}
         <form
+          ref={cardRef}
           onSubmit={handleSubmit}
           className="rounded-3xl p-7 flex flex-col gap-4 relative"
           style={{
@@ -175,6 +246,7 @@ export default function LoginPage() {
             WebkitBackdropFilter: "blur(24px)",
             border: `1px solid ${th.cardBorder}`,
             boxShadow: th.cardShadow,
+            opacity: 0,
           }}
         >
           {/* Top shine line */}
